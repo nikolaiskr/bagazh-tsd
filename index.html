@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рабочий ТСД · Багаж на связи</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1721;--panel:#172635;--border:#375065;--text:#f3f8fc;--muted:#b4cadb;--green:#c1fa80;--blue:#8edcff}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,sans-serif}
+header{border-bottom:1px solid var(--border)}.wrap{max-width:1120px;margin:auto;padding:16px clamp(14px,4vw,36px)}header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+a{color:var(--blue)}h1{font-size:clamp(2rem,4vw,3.55rem);line-height:1.04;letter-spacing:-.04em;margin:12px 0}h2{font-size:1.27rem;margin:0 0 12px}h3{font-size:1rem;margin:0 0 6px}p{margin:0 0 12px}.muted,small{color:var(--muted)}small{font-size:.875rem}
+.grid{display:grid;grid-template-columns:1.28fr 1fr;gap:14px}.panel{min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:17px}
+.actions,.modes{display:flex;flex-wrap:wrap;gap:8px}.modes{margin:18px 0 14px}
+button,input,select{font:inherit;color:var(--text);border:1px solid var(--border);background:#213446;padding:11px 13px;border-radius:8px;min-height:44px}
+button{cursor:pointer;font-weight:650}button:hover:not(:disabled){filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}
+.primary,button[aria-pressed=true]{color:#17290d;background:var(--green);border-color:var(--green)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+label{display:block;color:var(--muted);font-size:.9rem;margin-bottom:5px}input,select{width:100%;margin-bottom:10px}
+.ticket{padding:10px 12px;border-radius:9px;margin:12px 0;background:#f1f5f8;color:#182a38;max-width:320px}
+.barcode{height:36px;margin-bottom:3px;background:repeating-linear-gradient(90deg,#1c2633 0 2px,transparent 2px 6px,#1c2633 6px 10px,transparent 10px 12px,#1c2633 12px 13px,transparent 13px 15px,#1c2633 15px 19px,transparent 19px 24px)}
+.ticket code{font-size:1rem;letter-spacing:.14em}.progress{font-size:.9rem;color:var(--green);font-weight:750;margin:0 0 9px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0}dl div{padding:8px 10px;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}dt{font-size:.83rem;color:var(--muted)}dd{margin:0;font-weight:670}
+.notice,.receipt{padding:12px;background:#102633;border-left:3px solid var(--blue);border-radius:6px;margin:12px 0}.receipt{border-color:var(--green)}
+.log{padding-left:22px;margin:0;max-height:210px;overflow:auto}.log li{margin:5px 0;color:var(--muted)}.outcomes{margin:16px 0}.outcomes ul{padding-left:21px}.outcomes li{margin:6px 0}[hidden]{display:none!important}
+@media(max-width:740px){.grid{grid-template-columns:1fr}dl{gap:7px}.actions button{flex-grow:1}}
+</style></head>
+<body>
+<header><div class="wrap"><strong>Багаж на связи</strong><a href="../bagazh-simulation/">Симуляция терминала</a></div></header>
+<main class="wrap">
+<h1>Рабочий ТСД</h1>
+<p class="muted">Упражнение для двух сотрудников. Начните со сканирования бирки, затем передайте случай коллеге.</p>
+<div class="modes" role="group" aria-label="Устройство и роль">
+<button id="tsd" aria-pressed="true">ТСД · Досмотр</button>
+<button id="phone" aria-pressed="false">Телефон · Координатор</button>
+</div>
+<div class="grid">
+<section class="panel" aria-labelledby="desk-title">
+<h2 id="desk-title"></h2>
+<p id="progress" class="progress" role="status"></p>
+<div id="setup">
+<label for="scenario">Ситуация для тренировки</label>
+<select id="scenario">
+<option value="ready">Пассажир рядом · времени достаточно</option>
+<option value="help">Пассажир в чистой зоне · нужна помощь</option>
+<option value="late">До вылета 20 минут · чемодан успевают проверить</option>
+<option value="hold">До вылета 20 минут · проверку не успевают завершить</option>
+<option value="offline">Телефон недоступен · пассажир услышит объявление</option>
+<option value="ignore">Пассажир игнорирует оба вызова</option>
+<option value="mismatch">Данные бирки расходятся с карточкой рейса</option>
+</select>
+<div class="ticket"><div class="barcode" aria-hidden="true"></div><code>0012345678</code></div>
+<form id="scan-form">
+<label for="tag">Номер учебной бирки</label>
+<input id="tag" inputmode="numeric" autocomplete="off" placeholder="Например, 0012345678">
+<div class="actions"><button type="submit">Найти по номеру</button><button type="button" class="primary" id="scan">Сканировать учебную бирку</button></div>
+</form>
+<p id="error" class="notice" role="alert" hidden></p>
+</div>
+<p id="guide"></p>
+<div id="actions" class="actions"></div>
+<div id="receipt" class="receipt" hidden></div>
+</section>
+<section class="panel" aria-labelledby="card-title">
+<h2 id="card-title">Карточка багажа</h2>
+<p id="empty" class="muted">Данные появятся после считывания бирки.</p>
+<dl id="flight" hidden></dl>
+<h3 style="margin-top:16px">Журнал действий</h3>
+<ol id="log" class="log"></ol>
+<button id="reset" style="margin-top:12px">Начать новый случай</button>
+</section>
+</div>
+<details class="panel outcomes"><summary>Какие ситуации можно проиграть</summary>
+<ul>
+<li><strong>Успел подойти.</strong> Сотрудник подтверждает разрешённую передачу устройства, а чемодан проходит предусмотренную проверку.</li>
+<li><strong>Чистая зона.</strong> Координатор предлагает согласованную помощь у выхода. Ответ пассажира и решение по устройству имеют отдельные статусы.</li>
+<li><strong>Мало времени.</strong> Координатор информирует пассажира. Сотрудник досмотра фиксирует подтверждённый итог: чемодан летит без пауэрбанка или остаётся на земле.</li>
+<li><strong>Нет связи или ответа.</strong> При наличии времени координатор пробует согласованный резервный вызов. При неявке служба багажа получает номер случая и итог для ответа на обращение.</li>
+<li><strong>Расхождение данных.</strong> Контакт с пассажиром приостанавливается до сверки бирки и рейса.</li>
+</ul>
+<p class="muted">Данные вымышлены. Вызовы и сканирование здесь имитируются. Решения по устройству, багажу, каналам связи и срокам в пилоте согласуют службы аэропорта и авиакомпания.</p>
+</details>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const scenarios={
+  ready:{minutes:55,zone:'До предполётного досмотра',window:'Вызов возможен',reply:'Подтвердил · «Понял, подойду»',result:'passed'},
+  help:{minutes:44,zone:'Чистая зона',window:'Помощь у выхода согласована',reply:'Ответил · «Нужна помощь»',result:'passed'},
+  late:{minutes:20,zone:'Чистая зона',window:'Вызов к стойке недоступен',reply:'Отправлено уведомление без вызова',result:'removed'},
+  hold:{minutes:20,zone:'Чистая зона',window:'Вызов к стойке недоступен',reply:'Отправлено уведомление без вызова',result:'held'},
+  offline:{minutes:49,zone:'Общий зал',window:'Резервный вызов возможен',reply:'Телефон недоступен',result:'passed'},
+  ignore:{minutes:39,zone:'Общий зал',window:'Резервный вызов возможен',reply:'Подтверждения нет',result:'removed'},
+  mismatch:{minutes:38,zone:'Требуется сверка',window:'Оповещение приостановлено'}
+};
+const outcomes={
+  passed:['Отправлен после проверки','Передан пассажиру по согласованной процедуре для ручной клади'],
+  removed:['Отправлен без пауэрбанка','Извлечён · порядок получения уточняйте в службе багажа'],
+  held:['Не отправлен этим рейсом','Остался в неотправленном чемодане']
+};
+const phaseNames={scan:'Сканирование',found:'Находка зафиксирована',review:'Требуется сверка данных',queue:'Передано координатору',accepted:'Координатор принял случай',contact:'Вызов обработан',assisted:'Помощь у выхода согласована',arrived:'Пассажир подошёл',missed:'Пассажир не подошёл',processing:'Ожидаем итог по багажу',closed:'Случай закрыт'};
+let role='tsd', phase='scan', key, passenger, result, caseNumber=0, events=[];
+const label=()=> 'SVO-'+String(caseNumber).padStart(3,'0');
+const late=()=>key==='late'||key==='hold';
+function event(text){events.unshift(text);}
+function move(next,text){phase=next;event(text);render();}
+function setRole(next){role=next;render();}
+function action(title,handler,primary=true){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=title;
+  if(primary) button.className='primary';
+  button.onclick=handler;
+  byId('actions').append(button);
+}
+function guide(text){byId('guide').textContent=text;}
+function field(name,value){
+  const item=document.createElement('div'), term=document.createElement('dt'), data=document.createElement('dd');
+  term.textContent=name;data.textContent=value;item.append(term,data);
+  byId('flight').append(item);
+}
+function scan(value){
+  const error=byId('error');
+  error.hidden=value==='0012345678';
+  if(!error.hidden){
+    error.textContent='Бирка не найдена. Проверьте номер или нажмите «Сканировать учебную бирку».';
+    return;
+  }
+  key=byId('scenario').value;
+  caseNumber++;
+  passenger='Ожидает оповещения';
+  move(key==='mismatch'?'review':'found','Считана бирка 0012345678 · '+label());
+}
+function contact(){
+  passenger=scenarios[key].reply;
+  event(late()?'Сообщение: возвращаться к стойке не требуется. Итог уточняется.'
+    : key==='help'?'Сообщение: обратитесь к сотруднику у выхода на посадку.'
+    : 'Сообщение: подойдите к согласованной стойке и назовите '+label());
+  move(late()?'processing':'contact',passenger);
+}
+function outcomeKey(){return phase==='missed'?'removed':scenarios[key].result;}
+function close(){
+  result=outcomes[outcomeKey()];
+  move('closed','Зафиксированы итог по чемодану и статус устройства');
+}
+function render(){
+  const local=role==='tsd', scanned=phase!=='scan';
+  byId('tsd').setAttribute('aria-pressed',String(local));
+  byId('phone').setAttribute('aria-pressed',String(!local));
+  byId('desk-title').textContent=local?'Досмотр · рабочий ТСД':'Координатор · телефон';
+  byId('progress').textContent=phaseNames[phase];
+  byId('setup').hidden=!(local&&!scanned);
+  byId('empty').hidden=scanned;
+  byId('flight').hidden=!scanned;
+  byId('actions').replaceChildren();
+  byId('flight').replaceChildren();
+  byId('log').replaceChildren();
+  byId('receipt').hidden=phase!=='closed';
+  guide('');
+  if(scanned){
+    const s=scenarios[key], departure=20*60+10, simulatedNow=departure-s.minutes;
+    const time=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+    field('Случай и багажная бирка',label()+' · 0012345678');
+    field('Рейс и маршрут','DEMO 218 · SVO — LED');
+    field('Борт','Airbus A320 · DEMO-A32');
+    field('Пассажир и место',key==='mismatch'?'Ожидается сверка':'Анна Демова · 14A');
+    field('Вылет по расписанию',time(departure)+' · до вылета '+s.minutes+' мин');
+    field('Текущее время (учебное)',time(simulatedNow));
+    field('Посадка','Выход 14 · учебное закрытие 19:57');
+    field('Зона пассажира',s.zone);
+    field('Возможность вызова',s.window);
+    field('Реакция пассажира',passenger);
+    if(result){field('Чемодан',result[0]);field('Пауэрбанк',result[1]);}
+  }
+  for(const entry of events){
+    const item=document.createElement('li');item.textContent=entry;byId('log').append(item);
+  }
+  if(phase==='scan'&&!local){
+    guide('Координатор увидит задачу после сканирования и передачи с ТСД.');
+    action('Перейти на ТСД',()=>setRole('tsd'));
+  }
+  if(phase==='review'){
+    guide('Сведения о пассажире расходятся. Приостановите вызов и запросите сверку в системе авиакомпании.');
+    if(local)action('Зафиксировать запрос на сверку',()=>{
+      passenger='Оповещение приостановлено · запрос передан';
+      move('review','Запрошена сверка рейса и багажной бирки');
+    });
+    byId('actions').firstElementChild?.toggleAttribute('disabled',passenger.includes('запрос передан'));
+  }
+  if(phase==='found'){
+    guide(local?'Пауэрбанк обнаружен в сданном чемодане. Передайте задачу координатору.':'Ожидается передача находки с рабочего ТСД.');
+    if(local) action('Передать координатору',()=>move('queue','Задача поступила координатору'));
+  }
+  if(phase==='queue'){
+    guide(local?'Задача в очереди. Переключитесь на телефон, чтобы принять её.':'Новая задача по находке в багаже.');
+    if(local) action('Открыть телефон коллеги',()=>setRole('phone'));
+    else action('Взять в работу',()=>move('accepted','Координатор принял задачу'));
+  }
+  if(phase==='accepted'){
+    guide(late()?'Возвращение к стойке не укладывается в учебное окно. Сообщите пассажиру, что возвращаться не требуется.':'Отправьте вызов с инструкцией для зоны, в которой находится пассажир.');
+    if(!local){
+      action(late()?'Уведомить без вызова к стойке':'Отправить адресный вызов',contact);
+    }else action('Открыть телефон коллеги',()=>setRole('phone'));
+  }
+  if(phase==='contact'){
+    guide('Результат связи отображается в карточке. Выберите следующий шаг.');
+    if(!local){
+      if(key==='help'){
+        action('Передать задачу сотруднику у выхода',()=>move('assisted','Сотрудник у выхода подтвердил помощь'));
+      }else if(key==='ignore'||key==='offline'){
+        action('Сделать резервное объявление',()=>{
+          const noticed=key==='offline';
+          passenger=noticed?'Подошёл после объявления':'Не подошёл · ответа нет';
+          move(noticed?'arrived':'missed',passenger);
+        });
+        action('Отметить неявку по истечении срока',()=>{
+          passenger='Не подошёл · ответа нет';
+          move('missed','Срок ожидания истёк');
+        },false);
+      }else action('Отметить прибытие к стойке',()=>{
+        passenger='Подошёл к стойке';
+        move('arrived','Прибытие подтверждено');
+      });
+      if(key==='ready'||key==='help') action('Отметить неявку по истечении срока',()=>{
+        passenger='Ответил, но не подошёл вовремя';
+        move('missed','Прибытие не подтверждено до окончания ожидания');
+      },false);
+    }
+  }
+  if(phase==='assisted'){
+    guide('Пассажир остаётся в чистой зоне до получения инструкции от сотрудника.');
+    if(!local) action('Подтвердить встречу с сотрудником',()=>{
+      passenger='Встретился с сотрудником у выхода';
+      move('arrived','Сотрудник у выхода подтвердил встречу');
+    });
+  }
+  if(phase==='arrived'||phase==='missed'||phase==='processing'){
+    guide('Зафиксируйте фактически подтверждённый исход проверки. Для этой тренировки исход задан сценарием.');
+    if(local){
+      action('Зафиксировать итог · '+outcomes[outcomeKey()][0],close);
+    }else action('Перейти на ТСД для фиксации итога',()=>setRole('tsd'));
+  }
+  if(phase==='closed'){
+    guide('Служба багажа может найти подтверждённые сведения по номеру случая.');
+    byId('receipt').textContent='Карточка пассажира '+label()+'. Чемодан: '+result[0]+'. Пауэрбанк: '+result[1]+'. При обращении в службу багажа назовите этот номер.';
+  }
+}
+byId('tsd').onclick=()=>setRole('tsd');
+byId('phone').onclick=()=>setRole('phone');
+byId('scan').onclick=()=>scan('0012345678');
+byId('scan-form').onsubmit=event=>{event.preventDefault();scan(byId('tag').value.trim());};
+byId('reset').onclick=()=>{
+  role='tsd';phase='scan';result=null;events=[];byId('tag').value='';byId('error').hidden=true;render();
+};
+render();
+</script>
+</body></html>
